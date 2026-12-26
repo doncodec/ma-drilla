@@ -14,17 +14,18 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class DrillMod implements ModInitializer {
@@ -33,8 +34,11 @@ public class DrillMod implements ModInitializer {
 
 	/** Nachbarblöcke bis zu dieser Härte gehen immer mit (Erze, Deepslate), härtere nur, wenn der Zielblock so hart ist. */
 	private static final float HARDNESS_LIMIT = 5.0F;
-	/** Level-Event "Block zerstört": Partikel und Sound. */
-	private static final int BLOCK_BREAK_EVENT = 2001;
+	private static final SoundEvent BREAK_SOUND = SoundEvent.createVariableRangeEvent(
+			Identifier.withDefaultNamespace("block.amethyst_block.break"));
+	private static final DustParticleOptions OUTLINE = new DustParticleOptions(0xB46EF0, 0.8F);
+	/** Partikel pro Blockkante. */
+	private static final int POINTS_PER_BLOCK = 5;
 
 	/** Zuletzt angeschlagene Blockseite pro Spieler. */
 	private final Map<UUID, Hit> lastHits = new HashMap<>();
@@ -86,9 +90,9 @@ public class DrillMod implements ModInitializer {
 			return hit.face();
 		}
 		if (Math.abs(player.getXRot()) > 45.0F) {
-			return Direction.UP;
+			return player.getXRot() > 0 ? Direction.UP : Direction.DOWN;
 		}
-		return player.getDirection();
+		return player.getDirection().getOpposite();
 	}
 
 	private void drill(Job job) {
@@ -120,12 +124,39 @@ public class DrillMod implements ModInitializer {
 				}
 			}
 			if (brokeAny) {
-				job.level().levelEvent(BLOCK_BREAK_EVENT, job.center(),
-						Block.getId(Blocks.AMETHYST_BLOCK.defaultBlockState()));
+				job.level().playSound(null, job.center(), BREAK_SOUND, SoundSource.BLOCKS, 1.0F, 1.0F);
+				drawOutline(job);
 			}
 		} finally {
 			drilling = false;
 		}
+	}
+
+	/** Quadratischer Rahmen um die Außenkante des 3x3, auf der angeschlagenen Seite. */
+	private static void drawOutline(Job job) {
+		int steps = 3 * POINTS_PER_BLOCK;
+		for (int i = 0; i < steps; i++) {
+			// läuft von -1.5 bis +1.5 relativ zur Mitte, jede Ecke genau einmal
+			double t = -1.5 + (double) i / POINTS_PER_BLOCK;
+			dust(job, t, -1.5);
+			dust(job, 1.5, t);
+			dust(job, -t, 1.5);
+			dust(job, -1.5, -t);
+		}
+	}
+
+	private static void dust(Job job, double a, double b) {
+		Direction face = job.face();
+		// knapp vor der abgebauten Fläche, damit nichts in Blöcken verschwindet
+		double x = job.center().getX() + 0.5 + face.getStepX() * 0.55;
+		double y = job.center().getY() + 0.5 + face.getStepY() * 0.55;
+		double z = job.center().getZ() + 0.5 + face.getStepZ() * 0.55;
+		switch (face.getAxis()) {
+			case X -> { y += a; z += b; }
+			case Y -> { x += a; z += b; }
+			case Z -> { x += a; y += b; }
+		}
+		job.level().sendParticles(OUTLINE, x, y, z, 1, 0.0, 0.0, 0.0, 0.0);
 	}
 
 	private static boolean canDrill(Job job, BlockPos pos) {
