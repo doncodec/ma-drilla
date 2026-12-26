@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "drill",
+  "version": "${version}",
+  "name": "Drill",
+  "description": "Drill-Enchantment: Spitzhacken bauen 3x3x1 ab.",
+  "environment": "*",
+  "entrypoints": { "main": ["de.drill.DrillMod"] },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
