@@ -4,7 +4,7 @@ Fabric-Mod für Minecraft 26.4.1: Das Enchantment **Drill** lässt Spitzhacken 3
 
 ## Jar bekommen
 Jeder Push startet GitHub Actions. Unter **Actions → neuester Lauf → Artifacts** die ZIP laden;
-darin liegt `ma-drilla-1.1.0.jar`. Sie kommt zusammen mit der Fabric API in den `mods`-Ordner
+darin liegt `ma-drilla-1.2.0.jar`. Sie kommt zusammen mit der Fabric API in den `mods`-Ordner
 (Fabric Loader 0.20.1+, Java 25).
 
 ## Verhalten
@@ -15,6 +15,7 @@ darin liegt `ma-drilla-1.1.0.jar`. Sie kommt zusammen mit der Fabric API in den 
 - Haltbarkeit: nur 1 pro Schlag (nicht pro Block), Unbreaking wirkt normal
 - Fortune und Efficiency wirken ein Level höher, falls vorhanden (der Tooltip zeigt weiter das alte Level)
 - Fortune III + Drill: Erze geben im Schnitt 3x
+- Unbreaking ein Level höher; Mending repariert 2x so viel pro XP
 - Zu finden in Loot und beim Bibliothekar
 
 Zum Testen: `/enchant @s drill:drill`

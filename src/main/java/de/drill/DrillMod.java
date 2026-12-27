@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -34,6 +35,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.state.BlockState;
+
+import org.spongepowered.asm.mixin.MixinEnvironment;
 
 public class DrillMod implements ModInitializer {
 	private static final ResourceKey<Enchantment> DRILL = ResourceKey.create(
@@ -83,6 +86,14 @@ public class DrillMod implements ModInitializer {
 			jobs.add(new Job(serverPlayer, serverLevel, pos.immutable(), faceFor(serverPlayer, pos),
 					state.getDestroySpeed(level, pos)));
 		});
+
+		// Nur im Build-Test: lädt alle Mixin-Ziele, damit kaputte Mixins sofort auffallen
+		if (System.getenv("DRILL_AUDIT") != null) {
+			ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+				MixinEnvironment.getCurrentEnvironment().audit();
+				System.out.println("DRILL_AUDIT_OK");
+			});
+		}
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			server.getPlayerList().getPlayers().forEach(DrillMod::updateEfficiency);
@@ -184,16 +195,20 @@ public class DrillMod implements ModInitializer {
 	}
 
 	public static boolean hasDrill(DataComponentGetter item) {
+		return enchantmentLevel(item, DRILL) > 0;
+	}
+
+	public static int enchantmentLevel(DataComponentGetter item, ResourceKey<Enchantment> key) {
 		ItemEnchantments enchantments = item.get(DataComponents.ENCHANTMENTS);
 		if (enchantments == null) {
-			return false;
+			return 0;
 		}
 		for (Holder<Enchantment> enchantment : enchantments.keySet()) {
-			if (enchantment.is(DRILL)) {
-				return true;
+			if (enchantment.is(key)) {
+				return enchantments.getLevel(enchantment);
 			}
 		}
-		return false;
+		return 0;
 	}
 
 	/** Efficiency wirkt ein Level höher: Vanilla gibt n²+1, also kommen für n+1 noch 2n+1 dazu. */
@@ -202,15 +217,8 @@ public class DrillMod implements ModInitializer {
 		if (attribute == null) {
 			return;
 		}
-		int level = 0;
 		ItemStack stack = player.getMainHandItem();
-		if (hasDrill(stack)) {
-			for (Holder<Enchantment> enchantment : stack.getEnchantments().keySet()) {
-				if (enchantment.is(Enchantments.EFFICIENCY)) {
-					level = stack.getEnchantments().getLevel(enchantment);
-				}
-			}
-		}
+		int level = hasDrill(stack) ? enchantmentLevel(stack, Enchantments.EFFICIENCY) : 0;
 		if (level > 0) {
 			attribute.addOrUpdateTransientModifier(new AttributeModifier(
 					EFFICIENCY_BOOST, 2 * level + 1, AttributeModifier.Operation.ADD_VALUE));

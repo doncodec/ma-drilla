@@ -24,17 +24,19 @@ jobs:
       - name: build
         run: ./gradlew build
       - name: smoke test (server must start, mixins must apply)
+        env:
+          DRILL_AUDIT: "1"
         run: |
           mkdir -p run && echo "eula=true" > run/eula.txt
           ./gradlew runServer --console=plain > server.log 2>&1 &
           pid=$!
           for i in $(seq 1 120); do
-            grep -q 'Done (' server.log && break
+            grep -q 'DRILL_AUDIT_OK' server.log && break
             kill -0 $pid 2>/dev/null || break
             sleep 5
           done
           cat server.log
-          grep -q 'Done (' server.log
+          grep -q 'DRILL_AUDIT_OK' server.log
           ! grep -qE 'Mixin apply.*failed|InjectionError|InvalidInjection|Failed to parse|drill:drill.*(error|Error)' server.log
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
