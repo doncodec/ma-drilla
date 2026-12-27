@@ -14,6 +14,8 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -24,8 +26,13 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class DrillMod implements ModInitializer {
@@ -37,6 +44,7 @@ public class DrillMod implements ModInitializer {
 	private static final SoundEvent BREAK_SOUND = SoundEvent.createVariableRangeEvent(
 			Identifier.withDefaultNamespace("block.amethyst_block.break"));
 	private static final DustParticleOptions OUTLINE = new DustParticleOptions(0xB46EF0, 0.8F);
+	private static final Identifier EFFICIENCY_BOOST = Identifier.fromNamespaceAndPath("drill", "efficiency_boost");
 	/** Partikel pro Blockkante. */
 	private static final int POINTS_PER_BLOCK = 5;
 
@@ -44,8 +52,10 @@ public class DrillMod implements ModInitializer {
 	private final Map<UUID, Hit> lastHits = new HashMap<>();
 	/** Erst am Tick-Ende abbauen, damit der mittlere Block vorher fertig ist (Drops, Haltbarkeit). */
 	private final List<Job> jobs = new ArrayList<>();
-	/** Verhindert, dass die zusätzlich abgebauten Blöcke selbst wieder 3x3 auslösen. */
-	private boolean drilling;
+	/** Gesetzt, während die Nachbarblöcke abgebaut werden: kein neues 3x3 und keine Haltbarkeit. */
+	public static boolean drilling;
+	/** Wird gesetzt, wenn für den aktuellen Loot-Wurf Fortune angehoben wurde. */
+	public static boolean fortuneBoosted;
 
 	private record Hit(BlockPos pos, Direction face) { }
 
@@ -75,6 +85,7 @@ public class DrillMod implements ModInitializer {
 		});
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			server.getPlayerList().getPlayers().forEach(DrillMod::updateEfficiency);
 			if (jobs.isEmpty()) {
 				return;
 			}
@@ -172,12 +183,39 @@ public class DrillMod implements ModInitializer {
 		return job.level().mayInteract(job.player(), pos) && job.player().hasCorrectToolForDrops(state);
 	}
 
-	private static boolean hasDrill(ItemStack stack) {
-		for (Holder<Enchantment> enchantment : stack.getEnchantments().keySet()) {
+	public static boolean hasDrill(DataComponentGetter item) {
+		ItemEnchantments enchantments = item.get(DataComponents.ENCHANTMENTS);
+		if (enchantments == null) {
+			return false;
+		}
+		for (Holder<Enchantment> enchantment : enchantments.keySet()) {
 			if (enchantment.is(DRILL)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Efficiency wirkt ein Level höher: Vanilla gibt n²+1, also kommen für n+1 noch 2n+1 dazu. */
+	private static void updateEfficiency(ServerPlayer player) {
+		AttributeInstance attribute = player.getAttribute(Attributes.MINING_EFFICIENCY);
+		if (attribute == null) {
+			return;
+		}
+		int level = 0;
+		ItemStack stack = player.getMainHandItem();
+		if (hasDrill(stack)) {
+			for (Holder<Enchantment> enchantment : stack.getEnchantments().keySet()) {
+				if (enchantment.is(Enchantments.EFFICIENCY)) {
+					level = stack.getEnchantments().getLevel(enchantment);
+				}
+			}
+		}
+		if (level > 0) {
+			attribute.addOrUpdateTransientModifier(new AttributeModifier(
+					EFFICIENCY_BOOST, 2 * level + 1, AttributeModifier.Operation.ADD_VALUE));
+		} else {
+			attribute.removeModifier(EFFICIENCY_BOOST);
+		}
 	}
 }

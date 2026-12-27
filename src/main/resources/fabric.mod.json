@@ -2,9 +2,10 @@
   "schemaVersion": 1,
   "id": "drill",
   "version": "${version}",
-  "name": "Drill",
+  "name": "Ma Drilla",
   "description": "Drill-Enchantment: Spitzhacken bauen 3x3x1 ab.",
   "environment": "*",
+  "mixins": ["drill.mixins.json"],
   "entrypoints": { "main": ["de.drill.DrillMod"] },
   "depends": {
     "fabricloader": ">=0.20.1",
